@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=fs.readFileSync('crates/sqx-web/assets/workspace.js','utf8'),start=source.indexOf('async function createSavedEvolution()'),end=source.indexOf("$('evolution-create').onclick",start);assert(start>=0&&end>start);
+const source=fs.readFileSync('frontend/assets/workspace.js','utf8'),start=source.indexOf('async function createSavedEvolution()'),end=source.indexOf("$('evolution-create').onclick",start);assert(start>=0&&end>start);
 const fields=Object.fromEntries(['create','status','seed','population','generations','min-trades'].map(id=>['evolution-'+id,{value:({'seed':'42',population:'6',generations:'1','min-trades':'2'})[id]}]));
 const storage=new Map();let posts=[],jobs=[],refreshes=0;
 const context={$:id=>fields[id],localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},crypto:{randomUUID:()=> 'request-1'},selectedSymbol:()=> 'EURUSD',settings:()=>({deposit:4321}),genSettings:()=>({long:true}),getJSON:async()=>({jobs}),postJSON:async(path,raw)=>{posts.push(raw);jobs=[{metadata:{request_key:'request-1'},status:{job_id:'saved-id'}}];throw Error('lost response');},refreshEvolutionJobs:async()=>{refreshes++;}};

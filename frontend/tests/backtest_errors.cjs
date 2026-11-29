@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=fs.readFileSync('crates/sqx-web/assets/workspace.js','utf8');
+const source=fs.readFileSync('frontend/assets/workspace.js','utf8');
 const start=source.indexOf('runBacktest = async function()'),end=source.indexOf('\nfunction renderTrades',start);
 assert(start>=0 && end>start);
 const status={textContent:''};let calls=0;let invalidSettings=true;

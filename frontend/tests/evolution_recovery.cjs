@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=fs.readFileSync('crates/sqx-web/assets/workspace.js','utf8');
+const source=fs.readFileSync('frontend/assets/workspace.js','utf8');
 const start=source.indexOf('async function advanceSavedEvolution('),end=source.indexOf('async function refreshEvolutionJobs()',start);assert(start>=0&&end>start);
 const fields={'evolution-status':{},'evolution-report':{}};let calls=[],fail=true,refreshes=0;
 const ctx=vm.createContext({refreshEvolutionJobs:async()=>{refreshes++;},evolutionReportHtml:JSON.stringify,$:id=>fields[id],postJSON:async(path,body)=>{calls.push({path,body:JSON.parse(body)});if(fail)throw Error('connection lost');return {status:{committed_generations:4},evaluations:[]};}});

@@ -237,8 +237,7 @@ pub fn recover(archive:&Archive,id:&str,resume:bool)->Result<Recovery,String>{
     let _guard=lock(archive,id)?;
     let state=load(archive,id)?;
     let root=&state.root;
-    let executable=std::fs::read(std::env::current_exe().map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
-    if crate::archive::content_id(&executable)!=root.run.engine_id{return Err("Pipeline engine executable differs; use the exact recorded engine".into());}
+    if crate::archive::current_engine_identity()?!=root.run.engine_id{return Err("Pipeline engine executable differs; use the exact recorded engine".into());}
     if !resume && state.completion.is_none(){return Err("Pipeline is incomplete; use --resume to replay its prefix and finish missing work".into());}
     let bars:Vec<sqx_core::Bar>=serde_json::from_value(root.dataset["bars"].clone()).map_err(|e|e.to_string())?;
     let instrument:sqx_core::Instrument=serde_json::from_value(root.dataset["instrument"].clone()).map_err(|e|e.to_string())?;

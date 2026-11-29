@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=fs.readFileSync('crates/sqx-web/assets/workspace.js','utf8'),start=source.indexOf('function evolutionReportHtml('),end=source.indexOf('// Never automatically repeat',start);
+const source=fs.readFileSync('frontend/assets/workspace.js','utf8'),start=source.indexOf('function evolutionReportHtml('),end=source.indexOf('// Never automatically repeat',start);
 assert(start>=0&&end>start);const ctx=vm.createContext({escapeHtml:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')});vm.runInContext(source.slice(start,end),ctx);
 const result={status:{committed_generations:1,complete:false},latest:{generation:0,evaluations:[
  {candidate_index:0,strategy:{name:'<script>'},errors:[],eligible:true,metrics:{number_of_trades:10,net_profit:0,profit_factor:null,max_drawdown_pct:2}},

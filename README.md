@@ -859,3 +859,11 @@ range, next cursor, account context and instrument specifications. It can run wh
 the recorder is active. It deliberately reports writer_status=not_observed: a
 recording directory or lock file alone does not prove a recorder is running.
 Corrupt or missing input produces integrity=not_verified and a nonzero exit code.
+
+## Frontend and backend development
+
+Dashboard sources and their checks live in [frontend](frontend/README.md).
+The Rust web adapter is organized into transport, security, routing and feature
+modules. See the [architecture and API contract](ARCHITECTURE.md) for
+boundaries, compatibility requirements and development commands. Distribution
+still embeds the dashboard in the Rust executable.

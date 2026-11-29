@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=fs.readFileSync('crates/sqx-web/assets/workspace.js','utf8'),start=source.indexOf('function signalEvidenceHtml('),end=source.indexOf('function renderTrades(',start);assert(start>=0&&end>start);
+const source=fs.readFileSync('frontend/assets/workspace.js','utf8'),start=source.indexOf('function signalEvidenceHtml('),end=source.indexOf('function renderTrades(',start);assert(start>=0&&end>start);
 const ctx=vm.createContext({escapeHtml:s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')});vm.runInContext(source.slice(start,end),ctx);
 const trade={id:0,direction:'Long',open_time:0,close_time:120009,size:0.1,open_price:1,close_price:1.1,pnl:10,commission:0,financing:0,exit_reason:'ExitSignal'};
 const execution={account_currency:'USD',scheduled_exit_decisions:[{trade_id:0,decision_bar_index:1,decision_bar_open_time:60000,reasons:['ExitAfterBars','ExitSignal','<unsafe>'],chosen_reason:'ExitSignal',executed_time:120009},{trade_id:9,reasons:['NOT THIS TRADE']}]};

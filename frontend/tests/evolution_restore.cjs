@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=fs.readFileSync('crates/sqx-web/assets/workspace.js','utf8'),start=source.indexOf("$('evolution-restore').onchange=");assert(start>=0);
+const source=fs.readFileSync('frontend/assets/workspace.js','utf8'),start=source.indexOf("$('evolution-restore').onchange=");assert(start>=0);
 const raw='{"schema":1,"job_json":"{\\"seed\\":18446744073709551615}"}';
 const fields={'evolution-restore':{files:[{size:raw.length,text:async()=>raw}],value:'file'},'evolution-status':{}};let sent=[],fail=false,refreshes=0;
 const ctx=vm.createContext({$:id=>fields[id],postJSON:async(path,body)=>{sent.push({path,body});if(fail)throw Error('lost');return {status:{}};},refreshEvolutionJobs:async()=>{refreshes++;}});vm.runInContext(source.slice(start),ctx);
