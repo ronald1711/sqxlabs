@@ -222,3 +222,10 @@ mod record_session_tests{
     }
 
 }
+
+/// Identity of the executable currently on disk. Callers that cache this value
+/// must still verify it when retaining an engine before publishing research.
+pub fn current_engine_identity() -> Result<String, String> {
+    Ok(content_id(&fs::read(std::env::current_exe().map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?))
+}

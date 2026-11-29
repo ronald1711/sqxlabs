@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const source=fs.readFileSync('crates/sqx-web/assets/workspace.js','utf8');
+const source=fs.readFileSync('frontend/assets/workspace.js','utf8');
 const helpers=source.slice(source.indexOf('async function readNormalizationFiles('),source.indexOf('refreshDataInfo = async function()'));
 const context=vm.createContext({});vm.runInContext(helpers,context);
 (async()=>{
