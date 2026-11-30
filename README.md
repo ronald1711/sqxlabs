@@ -63,7 +63,7 @@ still sees a `127.0.0.1`/`::1` peer and does not need to listen on a Tailscale
 interface:
 
 ```bash
-tailscale serve --bg 8080     # https://<machine>.<tailnet>.ts.net -> http://127.0.0.1:8080
+tailscale serve --bg 5050     # https://<machine>.<tailnet>.ts.net -> http://127.0.0.1:5050
 cargo run -q -p sqx-cli -- serve --external-host <machine>.<tailnet>.ts.net
 ```
 
@@ -196,7 +196,7 @@ cargo run -q -p sqx-cli -- pipeline --symbol EURUSD --timeframe M1 --data data/e
 # MCP server over stdio (JSON-RPC 2.0) for LLM clients
 cargo run -q -p sqx-mcp
 
-# dashboard on http://127.0.0.1:8080
+# dashboard on http://127.0.0.1:5050 (change with --port <n> or SQX_PORT=<n>)
 cargo run -q -p sqx-cli -- serve --data data/eurusd_sample.csv --symbol EURUSD --data-timeframe M1
 ```
 
@@ -559,8 +559,12 @@ A fully self-contained web app (no frontend build step, no external runtime):
 
 ```bash
 cargo run -q -p sqx-cli -- serve --open
-# open http://127.0.0.1:8080
+# open http://127.0.0.1:5050
 ```
+
+The dashboard listens on loopback port **5050** by default. Pick another port
+with `--port <n>` or the `SQX_PORT` environment variable (`--port` wins), or
+pass a full `--addr <ip:port>`, which overrides both.
 
 Nine tabs:
 

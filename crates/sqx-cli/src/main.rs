@@ -10,6 +10,56 @@ use sqx_backtest::{backtest, backtest_ticks, BacktestConfig};
 use sqx_core::{Bar, Instrument, Timeframe};
 use sqx_data::{DataStore, QuestdbClient, QuestdbConfig};
 use sqx_metrics::{compute as compute_metrics, render as render_metrics};
+
+/// Default dashboard port when neither --addr, --port nor SQX_PORT is set.
+const DEFAULT_SERVE_PORT: u16 = 5050;
+
+/// Resolve the `serve` listen address. Precedence: --addr, --port, SQX_PORT,
+/// then 127.0.0.1:5050. Port-based addresses always bind loopback.
+fn resolve_serve_addr(addr: Option<String>, port: Option<u16>, env_port: Option<&str>) -> Result<String> {
+    if let Some(addr) = addr {
+        return Ok(addr);
+    }
+    let port = match (port, env_port.map(str::trim).filter(|v| !v.is_empty())) {
+        (Some(port), _) => port,
+        (None, Some(raw)) => raw
+            .parse::<u16>()
+            .ok()
+            .filter(|p| *p != 0)
+            .ok_or_else(|| anyhow!("SQX_PORT must be a port number between 1 and 65535, got {raw:?}"))?,
+        (None, None) => DEFAULT_SERVE_PORT,
+    };
+    if port == 0 {
+        anyhow::bail!("--port must be between 1 and 65535");
+    }
+    Ok(format!("127.0.0.1:{port}"))
+}
+
+#[cfg(test)]
+mod serve_addr_tests {
+    use super::resolve_serve_addr;
+
+    #[test]
+    fn defaults_to_loopback_5050() {
+        assert_eq!(resolve_serve_addr(None, None, None).unwrap(), "127.0.0.1:5050");
+        assert_eq!(resolve_serve_addr(None, None, Some("  ")).unwrap(), "127.0.0.1:5050");
+    }
+
+    #[test]
+    fn precedence_addr_then_port_then_env() {
+        assert_eq!(resolve_serve_addr(Some("127.0.0.1:9000".into()), Some(7000), Some("6000")).unwrap(), "127.0.0.1:9000");
+        assert_eq!(resolve_serve_addr(None, Some(7000), Some("6000")).unwrap(), "127.0.0.1:7000");
+        assert_eq!(resolve_serve_addr(None, None, Some("6000")).unwrap(), "127.0.0.1:6000");
+    }
+
+    #[test]
+    fn rejects_invalid_ports() {
+        assert!(resolve_serve_addr(None, None, Some("abc")).is_err());
+        assert!(resolve_serve_addr(None, None, Some("0")).is_err());
+        assert!(resolve_serve_addr(None, None, Some("70000")).is_err());
+        assert!(resolve_serve_addr(None, Some(0), None).is_err());
+    }
+}
 use sqx_optimizer::{genetic_evolve_observed, rank, random_strategy, Fitness, GeneticConfig, GeneratorConfig};
 use sqx_project::{Databank, MetricSummary, Project, StrategyRecord};
 use sqx_export::{export_report as export_strategy, Engine};
@@ -420,9 +470,13 @@ enum Cmd {
     },
     /// Start the web dashboard.
     Serve {
-        /// Listen address, e.g. 127.0.0.1:8080.
-        #[arg(long, default_value = "127.0.0.1:8080")]
-        addr: String,
+        /// Full listen address, e.g. 127.0.0.1:5050. Overrides --port/SQX_PORT.
+        #[arg(long, conflicts_with = "port")]
+        addr: Option<String>,
+        /// Loopback port to listen on (127.0.0.1:<port>). Falls back to the
+        /// SQX_PORT environment variable, then to 5050.
+        #[arg(long)]
+        port: Option<u16>,
         /// Opt-in hostname a trusted loopback reverse proxy (Tailscale
         /// `tailscale serve`) presents in the Host header. Exact match only;
         /// without this flag only localhost/127.0.0.1 are accepted.
@@ -991,8 +1045,9 @@ fn main() -> Result<()> {
             if !report.errors.is_empty(){anyhow::bail!(report.errors.join("; "));}
             Ok(())
         }
-        Cmd::Serve { addr, external_host, data, data_dir, data_manifest, data_timeframe, symbol, open, questdb, questdb_symbols, questdb_timeframe, questdb_limit } => {
+        Cmd::Serve { addr, port, external_host, data, data_dir, data_manifest, data_timeframe, symbol, open, questdb, questdb_symbols, questdb_timeframe, questdb_limit } => {
             if data_timeframe.is_some() && data.is_none() && data_dir.is_none(){anyhow::bail!("data-timeframe requires a CSV data source");}
+            let addr = resolve_serve_addr(addr, port, std::env::var("SQX_PORT").ok().as_deref())?;
             let mut store = DataStore::new();
             // With --questdb the client is handed to the dashboard, which lists
             // symbols and loads them on demand from the Data Manager tab.
@@ -1123,9 +1178,12 @@ fn main() -> Result<()> {
                 let s = if std::path::Path::new(p).exists() { "ok" } else { "missing" };
                 println!("  {p}: {s}");
             }
-            match std::net::TcpListener::bind("127.0.0.1:8080") {
-                Ok(_) => println!("  port 8080: free"),
-                Err(e) => println!("  port 8080: {e}"),
+            match resolve_serve_addr(None, None, std::env::var("SQX_PORT").ok().as_deref()) {
+                Ok(addr) => match std::net::TcpListener::bind(&addr) {
+                    Ok(_) => println!("  serve {addr}: free"),
+                    Err(e) => println!("  serve {addr}: {e}"),
+                },
+                Err(e) => println!("  serve port: {e}"),
             }
             let mt5 = std::net::TcpStream::connect_timeout(
                 &"127.0.0.1:8002".parse().unwrap(),
