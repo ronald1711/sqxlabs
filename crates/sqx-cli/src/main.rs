@@ -423,6 +423,11 @@ enum Cmd {
         /// Listen address, e.g. 127.0.0.1:8080.
         #[arg(long, default_value = "127.0.0.1:8080")]
         addr: String,
+        /// Opt-in hostname a trusted loopback reverse proxy (Tailscale
+        /// `tailscale serve`) presents in the Host header. Exact match only;
+        /// without this flag only localhost/127.0.0.1 are accepted.
+        #[arg(long)]
+        external_host: Option<String>,
         /// Single CSV file (symbol from --symbol).
         #[arg(long, conflicts_with_all=["data_dir","questdb"], requires_all=["symbol","data_timeframe"])]
         data: Option<PathBuf>,
@@ -580,14 +585,14 @@ fn main() -> Result<()> {
     match cli.cmd {
         Cmd::ListAssistantTrials { archive_dir } => {
             let archive=sqx_project::archive::Archive::new(archive_dir);
-            let engine=sqx_project::archive::content_id(&std::fs::read(std::env::current_exe()?)?);
+            let engine=sqx_project::archive::current_engine_identity().map_err(anyhow::Error::msg)?;
             let report=sqx_project::assistant_trials::list(&archive,&engine).map_err(anyhow::Error::msg)?;
             println!("{report}");
             Ok(())
         }
         Cmd::ReplayAssistantTrial { archive_dir, run_id, resume } => {
             let archive=sqx_project::archive::Archive::new(archive_dir);
-            let engine=sqx_project::archive::content_id(&std::fs::read(std::env::current_exe()?)?);
+            let engine=sqx_project::archive::current_engine_identity().map_err(anyhow::Error::msg)?;
             let report=sqx_project::assistant_trials::execute(&archive,&run_id,&engine,resume).map_err(anyhow::Error::msg)?;
             println!("Assistant trial: {report}");
             if report["matches"]==false {anyhow::bail!("replayed assistant execution differs from the recorded result");}
@@ -596,7 +601,7 @@ fn main() -> Result<()> {
         }
         Cmd::ListBacktests { archive_dir } => {
             let archive=sqx_project::archive::Archive::new(&archive_dir);
-            let engine=sqx_project::archive::content_id(&std::fs::read(std::env::current_exe()?)?);
+            let engine=sqx_project::archive::current_engine_identity().map_err(anyhow::Error::msg)?;
             let records=archive.list().map_err(anyhow::Error::msg)?.into_iter().map(|id|archive.load(&id)).collect::<std::result::Result<Vec<_>,_>>().map_err(anyhow::Error::msg)?;
             let mut rows=Vec::new();
             for started in records.iter().filter(|b|b.run.request["research_kind"]=="cli_backtest_started") {
@@ -617,7 +622,7 @@ fn main() -> Result<()> {
             let archive=sqx_project::archive::Archive::new(&archive_dir);
             let bundle=archive.load(&run_id).map_err(anyhow::Error::msg)?;
             if bundle.run.request["research_kind"]!=if resume {"cli_backtest_started"}else{"cli_backtest"} {anyhow::bail!("record type does not match replay/resume mode");}
-            let engine=sqx_project::archive::content_id(&std::fs::read(std::env::current_exe()?)?);
+            let engine=sqx_project::archive::current_engine_identity().map_err(anyhow::Error::msg)?;
             if engine!=bundle.run.engine_id {anyhow::bail!("engine executable differs from the recorded run; use the matching build");}
             let strategy:Strategy=serde_json::from_value(bundle.strategy.clone())?;
             let bars:Vec<Bar>=serde_json::from_value(bundle.dataset["bars"].clone())?;
@@ -887,7 +892,7 @@ fn main() -> Result<()> {
         Cmd::ResumeEvolution {store,job_id,steps,expected_sequence}=>{
             if steps==0 || steps>1001{return Err(anyhow!("steps must be between 1 and 1001"));}
             let jobs=sqx_project::evolution::EvolutionJobs::new(store);
-            let engine=sqx_project::archive::content_id(&std::fs::read(std::env::current_exe()?)?);
+            let engine=sqx_project::archive::current_engine_identity().map_err(anyhow::Error::msg)?;
             for offset in 0..steps {
                 let expected=expected_sequence.checked_add(offset).ok_or_else(||anyhow!("Expected sequence overflow"))?;
                 let status=jobs.status(&job_id).map_err(anyhow::Error::msg)?;
@@ -986,7 +991,7 @@ fn main() -> Result<()> {
             if !report.errors.is_empty(){anyhow::bail!(report.errors.join("; "));}
             Ok(())
         }
-        Cmd::Serve { addr, data, data_dir, data_manifest, data_timeframe, symbol, open, questdb, questdb_symbols, questdb_timeframe, questdb_limit } => {
+        Cmd::Serve { addr, external_host, data, data_dir, data_manifest, data_timeframe, symbol, open, questdb, questdb_symbols, questdb_timeframe, questdb_limit } => {
             if data_timeframe.is_some() && data.is_none() && data_dir.is_none(){anyhow::bail!("data-timeframe requires a CSV data source");}
             let mut store = DataStore::new();
             // With --questdb the client is handed to the dashboard, which lists
@@ -1046,7 +1051,7 @@ fn main() -> Result<()> {
                     let _ = std::process::Command::new("cmd").args(["/C", "start", &url]).status();
                 });
             }
-            sqx_web::serve(&addr, store, questdb_client).map_err(|e| anyhow!(e))?;
+            sqx_web::serve(&addr, store, questdb_client, external_host.as_deref()).map_err(|e| anyhow!(e))?;
             Ok(())
         }
         Cmd::Questdb { sub } => {
@@ -1179,7 +1184,7 @@ fn main() -> Result<()> {
             let archive=sqx_project::archive::Archive::new(&archive_dir);
             let bundle=archive.load(&run_id).map_err(anyhow::Error::msg)?;
             if bundle.run.request["research_kind"]!=if resume{"cli_crosscheck_started"}else{"cli_crosscheck"}{anyhow::bail!("record type does not match replay/resume mode");}
-            let engine=sqx_project::archive::content_id(&std::fs::read(std::env::current_exe()?)?);
+            let engine=sqx_project::archive::current_engine_identity().map_err(anyhow::Error::msg)?;
             if engine!=bundle.run.engine_id {anyhow::bail!("engine executable differs from the recorded run; use the matching build");}
             let strategy:Strategy=serde_json::from_value(bundle.strategy.clone())?;
             let min_trades:usize=serde_json::from_value(bundle.run.request["minimum_trades"].clone())?;

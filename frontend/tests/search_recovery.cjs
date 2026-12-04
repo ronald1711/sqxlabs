@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync('crates/sqx-web/assets/workspace.js','utf8');
+const source = fs.readFileSync('frontend/assets/workspace.js','utf8');
 const start = source.indexOf("$('experiment-search').onclick=async()=>{");
 const end = source.indexOf("$('experiment-refresh').onclick", start);
 assert(start >= 0 && end > start);

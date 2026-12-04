@@ -1,7 +1,7 @@
 const fs=require('node:fs');
 const vm=require('node:vm');
 const assert=require('node:assert/strict');
-const source=fs.readFileSync('crates/sqx-web/assets/workspace.js','utf8');
+const source=fs.readFileSync('frontend/assets/workspace.js','utf8');
 const start=source.indexOf('function confirmationCoverageNotice(');
 const end=source.indexOf('\nrunBacktest =',start);
 assert(start>=0 && end>start);

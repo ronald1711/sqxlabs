@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=fs.readFileSync('crates/sqx-web/assets/workspace.js','utf8');
+const source=fs.readFileSync('frontend/assets/workspace.js','utf8');
 const elements=Object.fromEntries(['research-context','data-info','data-quality-output'].map(id=>[id,{}]));
 let symbol='',calls=0;const pending=[];
 const context=vm.createContext({$:id=>elements[id],selectedSymbol:()=>symbol,settings:()=>({spread:0,slippage:0,commission:0,account:{currency:'USD',max_leverage:30}}),escapeHtml:s=>String(s).replaceAll('<','&lt;'),day:()=> 'date',normalizationSummary:()=> 'not supplied',announce:()=>{},getJSON:()=>{calls++;return new Promise((resolve,reject)=>pending.push({resolve,reject}));}});

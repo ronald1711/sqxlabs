@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const source=fs.readFileSync('crates/sqx-web/assets/index.html','utf8');
+const source=fs.readFileSync('frontend/assets/index.html','utf8');
 const start=source.indexOf('function parseGeneratorRanges('),end=source.indexOf('var RESULTS =',start);
 assert(start>=0&&end>start);
 const fields=new Map([

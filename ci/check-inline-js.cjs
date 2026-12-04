@@ -1,7 +1,7 @@
 // Compile executable inline scripts without running application code.
 const fs=require('node:fs');
 const vm=require('node:vm');
-const file='crates/sqx-web/assets/index.html';
+const file='frontend/assets/index.html';
 const html=fs.readFileSync(file,'utf8');
 let checked=0;
 for(const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)){

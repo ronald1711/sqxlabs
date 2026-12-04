@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=fs.readFileSync('crates/sqx-web/assets/index.html','utf8');
+const source=fs.readFileSync('frontend/assets/index.html','utf8');
 const start=source.indexOf('function robustnessArchiveNotice('),end=source.indexOf('async function runRobustness()',start);
 assert(start>=0 && end>start);
 let calls=0,invalid=true,nextKey=0;const stored=new Map(),sent=[];

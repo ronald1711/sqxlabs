@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=fs.readFileSync('crates/sqx-web/assets/workspace.js','utf8');
+const source=fs.readFileSync('frontend/assets/workspace.js','utf8');
 const start=source.indexOf('function comparisonTolerances()'),end=source.indexOf('async function refreshComparisons()',start);assert(start>=0&&end>start);
 const fields=Object.fromEntries(['paper-time','paper-price','paper-size','paper-money'].map(id=>[id,{value:'0'}]));
 const ctx=vm.createContext({$:id=>fields[id],escapeHtml:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')});

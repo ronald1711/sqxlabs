@@ -1,4 +1,4 @@
-// Run with: node crates/sqx-web/tests/backup_wire.cjs
+// Run with: node frontend/tests/backup_wire.cjs
 // Exercise the actual browser helpers/handlers with DOM and transport doubles.
 // Integer-looking floats and integers above JS's safe range must stay verbatim.
 const assert = require('node:assert/strict');
