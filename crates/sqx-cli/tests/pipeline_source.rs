@@ -7,7 +7,7 @@ fn pipeline_binds_seed_and_settings_and_assistant_checks_data_before_provider_ac
     let data=root.join("bars.csv");let config=root.join("config.json");
     fs::write(&config,json!({"account":{"currency":"JPY"},"spread_points":7}).to_string()).unwrap();
     fs::write(&data,"timestamp,open,high,low,close,volume\n1700000000,150,151,149,150,1\n1700000060,150,151,149,150,1\n").unwrap();
-    let run=|extra:&[&str]|Command::new(root.join("frozen-cli")).args(["pipeline","--data"]).arg(&data).args(["--count","2","--keep","1","--archive-dir"]).arg(root.join("archive")).args(extra).output().unwrap();
+    let run=|extra:&[&str]|Command::new(root.join("frozen-cli")).args(["pipeline","--data"]).arg(&data).args(["--count","2","--keep","1","--archive-dir"]).arg(root.join("archive")).args(extra).output_ready();
     assert!(!run(&[]).status.success());
     let out=run(&["--symbol","USDJPY","--timeframe","M1","--config",config.to_str().unwrap(),"--seed","731"]);assert!(out.status.success(),"{}",String::from_utf8_lossy(&out.stderr));
     let text=String::from_utf8(out.stdout).unwrap();let context:Value=serde_json::from_str(text.lines().find_map(|s|s.strip_prefix("Research context: ")).unwrap()).unwrap();
@@ -47,7 +47,7 @@ fn pipeline_binds_seed_and_settings_and_assistant_checks_data_before_provider_ac
     assert_eq!(audit["classification"],"known_reuse_or_disclosed_exposure");
     assert_eq!(audit["same_market_archived_pipeline_records"],events.len()+2);
     let failed=Command::new(root.join("frozen-cli")).args(["pipeline","--data"]).arg(&data)
-        .args(["--symbol","USDJPY","--timeframe","M1","--count","0","--keep","1","--archive-dir"]).arg(root.join("failed-archive")).output().unwrap();
+        .args(["--symbol","USDJPY","--timeframe","M1","--count","0","--keep","1","--archive-dir"]).arg(root.join("failed-archive")).output_ready();
     assert!(!failed.status.success());
     let failure_text=String::from_utf8(failed.stdout).unwrap();
     let failure_receipt:Value=serde_json::from_str(failure_text.lines().find_map(|s|s.strip_prefix("Pipeline archive: ")).unwrap()).unwrap();
@@ -57,7 +57,7 @@ fn pipeline_binds_seed_and_settings_and_assistant_checks_data_before_provider_ac
     let gap=run(&["--symbol","USDJPY","--timeframe","M1"]);assert!(!gap.status.success());assert!(String::from_utf8_lossy(&gap.stderr).contains("Unresolved data gaps"));
     let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();listener.set_nonblocking(true).unwrap();
     let endpoint=format!("http://{}/v1",listener.local_addr().unwrap());
-    let assistant=Command::new(root.join("frozen-cli")).args(["assistant","--data"]).arg(&data).args(["--symbol","USDJPY","--timeframe","M1","--base-url",&endpoint,"--api-key","fixture-key","--ask","backtest this data"]).output().unwrap();
+    let assistant=Command::new(root.join("frozen-cli")).args(["assistant","--data"]).arg(&data).args(["--symbol","USDJPY","--timeframe","M1","--base-url",&endpoint,"--api-key","fixture-key","--ask","backtest this data"]).output_ready();
     assert!(!assistant.status.success());assert!(String::from_utf8_lossy(&assistant.stderr).contains("Unresolved data gaps"));
     assert_eq!(listener.accept().unwrap_err().kind(),std::io::ErrorKind::WouldBlock,"invalid research input must not contact the provider");
     fs::remove_dir_all(root).unwrap();
@@ -93,7 +93,7 @@ fn interrupted_generation_recovery(standalone:bool) {
         if !standalone{command.args(["--keep","1"]);}
         command
     };
-    let mut child=Child(generate("archive").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+    let mut child=Child(generate("archive").stdout(Stdio::null()).stderr(Stdio::null()).spawn_ready());
     let archive=sqx_project::archive::Archive::new(root.join("archive"));
     let deadline=std::time::Instant::now()+std::time::Duration::from_secs(60);
     loop {
@@ -120,7 +120,7 @@ fn interrupted_generation_recovery(standalone:bool) {
     let command=|subcommand:&str,resume:bool|{
         let mut c=Command::new(root.join("frozen-cli"));
         c.args([subcommand,"--archive-dir"]).arg(root.join("restored")).args(["--run-id",&started.run_id]);
-        if resume{c.arg("--resume");}c.output().unwrap()
+        if resume{c.arg("--resume");}c.output_ready()
     };
     let inspection=command("pipeline-history",false);assert!(inspection.status.success());
     assert_eq!(serde_json::from_slice::<Value>(&inspection.stdout).unwrap()["status"],"incomplete");
@@ -131,7 +131,7 @@ fn interrupted_generation_recovery(standalone:bool) {
     assert!(String::from_utf8_lossy(&busy.stderr).contains("process lock"));drop(lock);
     #[cfg(unix)] {
         use std::os::unix::fs::PermissionsExt;
-        let uid=Command::new("id").arg("-u").output().unwrap();assert!(uid.status.success());
+        let uid=Command::new("id").arg("-u").output_ready();assert!(uid.status.success());
         // Root bypasses ordinary permission bits; this OS-level fault fixture
         // applies to the non-root Linux/macOS accounts used in CI and locally.
         if String::from_utf8_lossy(&uid.stdout).trim()!="0" {
@@ -159,7 +159,7 @@ fn interrupted_generation_recovery(standalone:bool) {
     assert_eq!(serde_json::from_slice::<Value>(&replay.stdout).unwrap()["appended_events"],0);
     assert_eq!(restored.list().unwrap().len(),count);
     fs::write(&csv,&data).unwrap();
-    let reference=generate("reference").output().unwrap();
+    let reference=generate("reference").output_ready();
     assert!(reference.status.success(),"{}",String::from_utf8_lossy(&reference.stderr));
     let receipt:Value=serde_json::from_str(String::from_utf8_lossy(&reference.stdout).lines().find_map(|l|l.strip_prefix(if standalone{"Generation archive: "}else{"Pipeline archive: "})).unwrap()).unwrap();
     let expected=sqx_project::archive::Archive::new(root.join("reference")).load(receipt["run_id"].as_str().unwrap()).unwrap();
@@ -179,12 +179,12 @@ fn interrupted_generation_recovery(standalone:bool) {
     }
     let before=altered.list().unwrap().len();
     let mismatch=Command::new(root.join("frozen-cli")).args(["replay-pipeline","--archive-dir"]).arg(root.join("altered"))
-        .args(["--run-id",&started.run_id,"--resume"]).output().unwrap();
+        .args(["--run-id",&started.run_id,"--resume"]).output_ready();
     assert!(!mismatch.status.success());assert!(String::from_utf8_lossy(&mismatch.stderr).contains("replay differs"));
     assert_eq!(altered.list().unwrap().len(),before,"mismatched prefix must not append work");
     let wrong=altered.save("different engine".into(),started.dataset.clone(),started.strategy.clone(),started.run.request.clone(),started.run.result.clone()).unwrap();
     let mismatch=Command::new(root.join("frozen-cli")).args(["replay-pipeline","--archive-dir"]).arg(root.join("altered"))
-        .args(["--run-id",&wrong,"--resume"]).output().unwrap();
+        .args(["--run-id",&wrong,"--resume"]).output_ready();
     assert!(!mismatch.status.success());assert!(String::from_utf8_lossy(&mismatch.stderr).contains("engine executable differs"));
     let event=records.iter().find(|r|r.run.result["kind"]=="build_outcome").unwrap();
     let mut corrupt=event.run.result.clone();corrupt["candidate_index"]=json!(999);
@@ -199,7 +199,43 @@ fn interrupted_generation_recovery(standalone:bool) {
 // while the fixture is between its original execution and a replay.
 fn freeze_test_engine(root: &std::path::Path) {
     fs::create_dir_all(root).unwrap();
-    fs::copy(env!("CARGO_BIN_EXE_sqx-cli"), root.join("frozen-cli")).unwrap();
+    // Linux returns ETXTBSY ("Text file busy") if execve races a binary that
+    // was just written. The ubuntu debug job hit that while these tests
+    // installed the fixture side by side. Close the copy, then rename it into
+    // place; spawn/output retry the short race that can remain.
+    let temporary=root.join(format!(".frozen-cli-{}.tmp",std::process::id()));
+    fs::copy(env!("CARGO_BIN_EXE_sqx-cli"), &temporary).unwrap();
+    fs::OpenOptions::new().write(true).open(&temporary).unwrap().sync_all().unwrap();
+    fs::rename(&temporary, root.join("frozen-cli")).unwrap();
+}
+
+fn text_file_busy(error:&std::io::Error)->bool { error.kind()==std::io::ErrorKind::ExecutableFileBusy }
+
+trait StartWhenClosed {
+    fn output_ready(&mut self)->std::process::Output;
+    fn spawn_ready(&mut self)->std::process::Child;
+}
+impl StartWhenClosed for Command {
+    fn output_ready(&mut self)->std::process::Output {
+        for attempt in 0..50 {
+            match self.output() {
+                Ok(output)=>return output,
+                Err(error) if text_file_busy(&error) && attempt<49 => std::thread::sleep(std::time::Duration::from_millis(20)),
+                Err(error)=>panic!("{error}"),
+            }
+        }
+        unreachable!()
+    }
+    fn spawn_ready(&mut self)->std::process::Child {
+        for attempt in 0..50 {
+            match self.spawn() {
+                Ok(child)=>return child,
+                Err(error) if text_file_busy(&error) && attempt<49 => std::thread::sleep(std::time::Duration::from_millis(20)),
+                Err(error)=>panic!("{error}"),
+            }
+        }
+        unreachable!()
+    }
 }
 
 // Exercise the public transport boundary, with the original archive unavailable
@@ -207,13 +243,13 @@ fn freeze_test_engine(root: &std::path::Path) {
 fn portable_restore(root:&std::path::Path, start_id:&str) {
     let exported=Command::new(root.join("frozen-cli"))
         .args(["export-pipeline","--archive-dir"]).arg(root.join("archive"))
-        .args(["--run-id",start_id]).output().unwrap();
+        .args(["--run-id",start_id]).output_ready();
     assert!(exported.status.success(),"{}",String::from_utf8_lossy(&exported.stderr));
     let file=root.join("backup.json");fs::write(&file,&exported.stdout).unwrap();
     fs::remove_dir_all(root.join("archive")).unwrap();
     let import=||Command::new(root.join("frozen-cli"))
         .args(["import-pipeline","--archive-dir"]).arg(root.join("restored"))
-        .arg("--input").arg(&file).output().unwrap();
+        .arg("--input").arg(&file).output_ready();
     let imported=import();
     assert!(imported.status.success(),"{}",String::from_utf8_lossy(&imported.stderr));
     let receipt:Value=serde_json::from_slice(&imported.stdout).unwrap();
@@ -257,7 +293,7 @@ fn killed_pipeline_stage_recovery(retest:bool){
     let command=|folder:&str|{let mut command=Command::new(executable);command.args(["replay-pipeline","--archive-dir"]).arg(root.join(folder)).args(["--run-id",&id,"--resume"]);command};
     struct Child(std::process::Child);
     impl Drop for Child{fn drop(&mut self){let _=self.0.kill();let _=self.0.wait();}}
-    let mut child=Child(command("archive").stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap());
+    let mut child=Child(command("archive").stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn_ready());
     let deadline=std::time::Instant::now()+std::time::Duration::from_secs(120);
     let mut seen=std::collections::BTreeSet::new();
     let retained_id=loop {
@@ -287,13 +323,13 @@ fn killed_pipeline_stage_recovery(retest:bool){
     portable_restore(&root,&id);
     let restored=Archive::new(root.join("restored"));
     assert_eq!(restored.load(&retained.run_id).unwrap().run.result,retained.run.result);
-    let resumed=command("restored").output().unwrap();
+    let resumed=command("restored").output_ready();
     assert!(resumed.status.success(),"{}",String::from_utf8_lossy(&resumed.stderr));
     let receipt:Value=serde_json::from_slice(&resumed.stdout).unwrap();
     assert!(receipt["replayed_events"].as_u64().unwrap()>0);assert!(receipt["appended_events"].as_u64().unwrap()>0);
     let completion=restored.load(receipt["completion_id"].as_str().unwrap()).unwrap();
     let uninterrupted=Archive::new(root.join("uninterrupted"));uninterrupted.restore(&start).unwrap();
-    let fresh=command("uninterrupted").output().unwrap();assert!(fresh.status.success(),"{}",String::from_utf8_lossy(&fresh.stderr));
+    let fresh=command("uninterrupted").output_ready();assert!(fresh.status.success(),"{}",String::from_utf8_lossy(&fresh.stderr));
     let fresh_receipt:Value=serde_json::from_slice(&fresh.stdout).unwrap();
     let expected=uninterrupted.load(fresh_receipt["completion_id"].as_str().unwrap()).unwrap();
     // Exact event IDs compare all archived full executions, not only summary metrics.
@@ -319,7 +355,7 @@ fn standalone_optimization_survives_kill_backup_and_source_deletion(){
     let bars:Vec<_>=(0..600).map(|i|{let p=1.1+(i as f64*0.3).sin()*0.01;csv.push_str(&format!("{},{},{},{},{},1\n",1700000000+i*60,p,p+0.002,p-0.002,p));sqx_core::Bar::new((1700000000+i*60)*1000,p,p+0.002,p-0.002,p,1.0)}).collect();
     fs::write(&data,csv).unwrap();
     struct Child(std::process::Child);impl Drop for Child{fn drop(&mut self){let _=self.0.kill();let _=self.0.wait();}}
-    let mut child=Child(Command::new(root.join("frozen-cli")).args(["optimize","--data"]).arg(&data).args(["--symbol","EURUSD","--timeframe","M1","--windows","2","--oos","0.3","--candidates","16","--seed","731","--archive-dir"]).arg(root.join("archive")).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+    let mut child=Child(Command::new(root.join("frozen-cli")).args(["optimize","--data"]).arg(&data).args(["--symbol","EURUSD","--timeframe","M1","--windows","2","--oos","0.3","--candidates","16","--seed","731","--archive-dir"]).arg(root.join("archive")).stdout(Stdio::null()).stderr(Stdio::null()).spawn_ready());
     let archive=Archive::new(root.join("archive"));let deadline=std::time::Instant::now()+std::time::Duration::from_secs(60);
     let start_id=loop{
         let found=archive.list().unwrap_or_default().into_iter().find_map(|id|{let b=archive.load(&id).ok()?;(b.run.result["kind"]=="walk_forward" && b.run.result["event"]["kind"]=="candidate_outcome").then(||b.run.request["started_run_id"].as_str().unwrap().to_owned())});
@@ -331,7 +367,7 @@ fn standalone_optimization_survives_kill_backup_and_source_deletion(){
     let start=archive.load(&start_id).unwrap();
     fs::remove_file(data).unwrap();portable_restore(&root,&start_id);
     let restored=Archive::new(root.join("restored"));
-    let replay=|directory:&str|Command::new(root.join("frozen-cli")).args(["replay-pipeline","--run-id",&start_id,"--resume","--archive-dir"]).arg(root.join(directory)).output().unwrap();
+    let replay=|directory:&str|Command::new(root.join("frozen-cli")).args(["replay-pipeline","--run-id",&start_id,"--resume","--archive-dir"]).arg(root.join(directory)).output_ready();
     let out=replay("restored");assert!(out.status.success(),"{}",String::from_utf8_lossy(&out.stderr));
     let receipt:Value=serde_json::from_slice(&out.stdout).unwrap();assert!(receipt["appended_events"].as_u64().unwrap()>0);
     let done=restored.load(receipt["completion_id"].as_str().unwrap()).unwrap();
@@ -372,7 +408,7 @@ fn stress_recovery(montecarlo_only:bool){
     command.args([if montecarlo_only{"montecarlo"}else{"robustness"},"--data"]).arg(&data).arg("--strategy").arg(&strategy)
         .args(["--symbol","EURUSD","--timeframe","M1","--archive-dir"]).arg(root.join("archive"));
     if montecarlo_only{command.args(["--runs","256","--skip","0.25","--seed","731"]);}else{command.args(["--mc-runs","256","--retest-runs","8","--windows","2"]);}
-    let mut child=Child(command.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+    let mut child=Child(command.stdout(Stdio::null()).stderr(Stdio::null()).spawn_ready());
     let archive=Archive::new(root.join("archive"));let deadline=std::time::Instant::now()+std::time::Duration::from_secs(90);
     // Do not validate the entire growing archive on each poll: a fast release
     // process can finish while the parent repeatedly parses old shared inputs.
@@ -402,7 +438,7 @@ fn stress_recovery(montecarlo_only:bool){
 
     let start=archive.load(&start_id).unwrap();fs::remove_file(data).unwrap();fs::remove_file(strategy).unwrap();portable_restore(&root,&start_id);
     let restored=Archive::new(root.join("restored"));
-    let replay=|directory:&str|Command::new(root.join("frozen-cli")).args(["replay-pipeline","--run-id",&start_id,"--resume","--archive-dir"]).arg(root.join(directory)).output().unwrap();
+    let replay=|directory:&str|Command::new(root.join("frozen-cli")).args(["replay-pipeline","--run-id",&start_id,"--resume","--archive-dir"]).arg(root.join(directory)).output_ready();
     let out=replay("restored");assert!(out.status.success(),"{}",String::from_utf8_lossy(&out.stderr));
     let receipt:Value=serde_json::from_slice(&out.stdout).unwrap();assert!(receipt["appended_events"].as_u64().unwrap()>0);
     let done=restored.load(receipt["completion_id"].as_str().unwrap()).unwrap();
