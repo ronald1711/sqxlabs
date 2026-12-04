@@ -18,7 +18,10 @@ pub fn serve(addr: &str, store: DataStore, questdb: Option<QuestdbClient>, exter
             Some(ext.to_ascii_lowercase())
         }
     };
-    engine_identity().map_err(std::io::Error::other)?;
+    // Bind before hashing this executable. Debug builds keep their debug info
+    // in the binary, and reading that whole file here left the process alive
+    // but not accepting connections. Research writes still resolve
+    // engine_identity() and fail closed before anything is published.
     println!("SqxLabs web app: http://{addr} ({} symbols)", store.len());
     let databank = std::fs::read_to_string("data/databank.json")
         .ok()
